@@ -128,6 +128,27 @@ export function redactingFetch(apiKey: string | undefined, base?: typeof fetch):
 }
 
 /**
+ * OpenCode Go (opencode.ai/inference/go) refuses inference requests that lack an `x-opencode-session` header, and asks
+ * a coding agent to send one value per conversation. Browser fetch cannot set `User-Agent`, so the session header is
+ * the only part of that contract met here; the value is one per model instance, which the extension resolves once per
+ * conversation turn. Listing models needs no header at all.
+ */
+export function opencodeSessionFetch(base?: typeof fetch): typeof fetch {
+  const session = globalThis.crypto?.randomUUID?.() ?? `sess-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  // The global fetch is looked up at each call, as the SDK does when it is given none.
+  const send: typeof fetch = base ?? ((input, init) => globalThis.fetch(input, init));
+  return async (input, init) => {
+    if (typeof input === 'string' || input instanceof URL) {
+      return send(input, { ...init, headers: { ...init?.headers, 'x-opencode-session': session } });
+    }
+    const headers = new Headers(input.headers);
+    if (init?.headers) new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+    headers.set('x-opencode-session', session);
+    return send(new Request(input, { ...init, headers }), init);
+  };
+}
+
+/**
  * Why a Bedrock card cannot be used as it stands, or undefined when it can. A key with a part missing is refused: the
  * AWS SDK would fill the gap from the environment's AWS credentials.
  */
@@ -214,15 +235,18 @@ export function createModel(spec: ModelSpec, options: CreateModelOptions = {}): 
     }
     default: {
       // Ollama, LM Studio, OpenRouter and any other OpenAI-compatible server: chat completions at the base URL.
+      const baseURL = openAICompatibleBaseUrl(kind, spec.baseUrl);
       const accounting = kind === 'openrouter' ? usageAccounting(fetch ?? globalThis.fetch) : null;
+      // OpenCode Go refuses inference without a session header; other OpenAI-compatible servers need nothing.
+      const sessionFetch = baseURL?.includes('opencode.ai') ? opencodeSessionFetch(fetch) : undefined;
       const openai = createOpenAI({
         apiKey: apiKey || kind,
-        baseURL: openAICompatibleBaseUrl(kind, spec.baseUrl),
+        baseURL,
         ...(kind === 'openrouter'
           ? { headers: { 'HTTP-Referer': 'https://nanobrowser.ai', 'X-Title': 'Nanobrowser' } }
           : {}),
         // OpenRouter reports a request's cost in its usage when asked.
-        fetch: accounting?.fetch ?? fetch,
+        fetch: accounting?.fetch ?? sessionFetch ?? fetch,
       });
       return {
         spec,

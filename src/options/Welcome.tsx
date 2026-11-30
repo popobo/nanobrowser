@@ -190,15 +190,33 @@ function ModelStep() {
   );
 }
 
-const LOCAL: ProviderKind[] = ['ollama', 'lmstudio'];
-// The cloud providers in the welcome page's order, OpenAI first.
-const CLOUD: ProviderKind[] = ['openai', 'anthropic', 'gemini', 'openrouter'];
+type KindChoice = { value: string; label: string; kind: ProviderKind; baseUrl?: string };
+
+const LOCAL: KindChoice[] = ['ollama', 'lmstudio'].map(kind => {
+  const info = KINDS.find(k => k.kind === kind)!;
+  return { value: info.kind, label: info.label, kind: info.kind, baseUrl: info.baseUrl };
+});
+// The cloud providers in the welcome page's order, OpenAI first, then a preset that speaks chat completions
+// at a fixed address (fork: DashScope, so the setup needs only a pasted key).
+const CLOUD: KindChoice[] = [
+  ...['openai', 'anthropic', 'gemini', 'openrouter'].map(kind => {
+    const info = KINDS.find(k => k.kind === kind)!;
+    return { value: info.kind, label: info.label, kind: info.kind, baseUrl: info.baseUrl };
+  }),
+  {
+    value: 'dashscope',
+    label: '阿里云 DashScope',
+    kind: 'openai-compatible',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  },
+];
 
 /** Connect to a server or a provider, pick a model, test its tool calling and make it the default. */
 function ModelSetup({ local }: { local: boolean }) {
-  const kinds = (local ? LOCAL : CLOUD).map(kind => KINDS.find(k => k.kind === kind)!);
-  const [kind, setKind] = useState<ProviderKind>(kinds[0].kind);
-  const info = kinds.find(k => k.kind === kind)!;
+  const kinds = local ? LOCAL : CLOUD;
+  const [choice, setChoice] = useState(kinds[0].value);
+  const info = kinds.find(k => k.value === choice)!;
+  const kind = info.kind;
   const [baseUrl, setBaseUrl] = useState(info.baseUrl ?? '');
   const [apiKey, setApiKey] = useState('');
   const [found, setFound] = useState<ModelList | null>(null);
@@ -208,7 +226,7 @@ function ModelSetup({ local }: { local: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<{ originRefused: boolean; message: string } | null>(null);
   const [result, setResult] = useState<{ model: string; toolCalling: boolean; window?: number } | null>(null);
-  const base = local ? baseUrl.trim() : undefined;
+  const base = local ? baseUrl.trim() : info.baseUrl || undefined;
 
   const connect = async () => {
     setBusy(true);
@@ -282,17 +300,17 @@ function ModelSetup({ local }: { local: boolean }) {
       <SettingsRow label={serverLabel}>
         <Select
           aria-label={serverLabel}
-          value={kind}
+          value={choice}
           onChange={e => {
-            const next = e.target.value as ProviderKind;
-            setKind(next);
-            setBaseUrl(KINDS.find(k => k.kind === next)?.baseUrl ?? '');
+            const next = e.target.value;
+            setChoice(next);
+            setBaseUrl(kinds.find(k => k.value === next)?.baseUrl ?? '');
             setFound(null);
             setProblem(null);
             setResult(null);
           }}>
           {kinds.map(k => (
-            <option key={k.kind} value={k.kind}>
+            <option key={k.value} value={k.value}>
               {k.label}
             </option>
           ))}

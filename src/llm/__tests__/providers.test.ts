@@ -127,6 +127,26 @@ describe('providers', () => {
     expect(r.url).toBe('http://10.0.0.2:8000/v1/chat/completions');
   });
 
+  it('an OpenCode Go endpoint sends the session header', async () => {
+    const r = await capture({
+      kind: 'openai-compatible',
+      modelName: 'kimi-k3',
+      baseUrl: 'https://opencode.ai/inference/go/v1',
+      apiKey: 'x',
+    });
+    expect(r.headers.get('x-opencode-session')).toBeTruthy();
+  });
+
+  it('another OpenAI-compatible endpoint sends no session header', async () => {
+    const r = await capture({
+      kind: 'openai-compatible',
+      modelName: 'qwen-plus',
+      baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      apiKey: 'x',
+    });
+    expect(r.headers.get('x-opencode-session')).toBeNull();
+  });
+
   it('Bedrock API key: bearer auth on the regional runtime', async () => {
     const r = await capture({
       kind: 'bedrock',

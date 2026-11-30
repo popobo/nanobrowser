@@ -1,17 +1,17 @@
 {
   "extName": {
-    "message": "Nanobrowser"
+    "message": "Xuanpin Agent"
   },
   "extDescription": {
-    "message": "An AI agent that works in your browser, in a side panel beside the page"
+    "message": "An AI agent for product sourcing: reads pages, finds suppliers, does the math. A Nanobrowser fork"
   },
   "actionTitle": {
-    "message": "Open Nanobrowser"
+    "message": "Open Xuanpin Agent"
   },
   "commandOpenPanel": {
-    "message": "Open the Nanobrowser panel"
+    "message": "Open the Xuanpin Agent panel"
   },
   "menuAskAboutSelection": {
-    "message": "Ask Nanobrowser about this"
+    "message": "Ask Xuanpin Agent about this"
   }
 }

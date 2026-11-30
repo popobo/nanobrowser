@@ -2,6 +2,20 @@
     <img src="https://github.com/user-attachments/assets/294f9cdc-38ba-4cdc-beff-82fe78c9a023" width="100%" alt="Nanobrowser" /><br>
 </h1>
 
+> [!IMPORTANT]
+> **选品助手 fork 说明**（分支 `xuanpin`，基于上游 Nanobrowser，Apache-2.0）
+>
+> 这是 ecom 选品工作流的 agentic 底座，与上游的差异刻意保持最小：
+> 1. 默认界面与回复语言改为简体中文（`src/store/settings.ts` 的 `DEFAULT_SETTINGS`）
+> 2. Providers 预置卡新增「阿里云 DashScope」（`src/options/ProvidersSection.tsx` 的 `PRESETS`，走 OpenAI 兼容 chat completions，预填 qwen-plus / qwen-flash）
+> 3. 扩展名与页面标题改为「选品助手」（`public/_locales/`、`entrypoints/*/index.html`）
+> 4. `src/llm/`、`src/agent/`、`src/browser-control/` 核心一律未动
+>
+> **同步上游**：`git fetch upstream && git rebase upstream/master`（冲突大概率落在上面 4 处，都很小）
+> **本机构建**：Node ≥ 24.22.1（nvm）+ `corepack enable` + `pnpm install && pnpm build`（产物在 `dist/`）。
+> 注意：SWC 1.16 会校验原生插件缓存目录的整条祖先链权限，`~/.cache` 需为 755（本机 2026-11-25 已修）；
+> 若目录又是 775 报 `ERR_SWC_NATIVE_CACHE`，`chmod 755` 对应目录即可。
+
 <div align="center">
 
 [![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/nanobrowser)

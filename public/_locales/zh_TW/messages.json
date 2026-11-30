@@ -1,17 +1,17 @@
 {
   "extName": {
-    "message": "Nanobrowser"
+    "message": "選品助手"
   },
   "extDescription": {
-    "message": "在你的瀏覽器中工作的 AI 代理程式，位於頁面旁的側邊面板中"
+    "message": "選品 AI 智能體：讀頁面、找貨源、算成本，就在頁面旁的側邊欄（基於 Nanobrowser）"
   },
   "actionTitle": {
-    "message": "開啟 Nanobrowser"
+    "message": "開啟選品助手"
   },
   "commandOpenPanel": {
-    "message": "開啟 Nanobrowser 側邊面板"
+    "message": "開啟選品助手側邊欄"
   },
   "menuAskAboutSelection": {
-    "message": "向 Nanobrowser 詢問這段內容"
+    "message": "向選品助手詢問這段內容"
   }
 }

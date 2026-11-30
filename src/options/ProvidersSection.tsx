@@ -50,10 +50,18 @@ const EMPTY_KEYS: Record<string, string> = {};
  * Presets: cloud endpoints that speak chat completions, added as OpenAI-compatible providers but listed and named as
  * providers of their own.
  */
-const PRESETS: Array<{ id: string; label: string; baseUrl: string }> = [
+const PRESETS: Array<{ id: string; label: string; baseUrl: string; models?: string[] }> = [
   { id: 'xai', label: 'xAI Grok', baseUrl: 'https://api.x.ai/v1' },
   { id: 'deepseek', label: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1' },
   { id: 'mistral', label: 'Mistral', baseUrl: 'https://api.mistral.ai/v1' },
+  // Fork preset: DashScope's OpenAI-compatible endpoint (chat completions, not Responses API).
+  // Models pre-filled so adding the provider works with just a key, even if /models listing fails.
+  {
+    id: 'dashscope',
+    label: '阿里云 DashScope',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    models: ['qwen-plus', 'qwen-flash'],
+  },
 ];
 
 /**
@@ -97,7 +105,7 @@ export function ProvidersSection() {
       kind,
       name: preset?.label ?? info.label,
       baseUrl: preset?.baseUrl ?? info.baseUrl,
-      models: [],
+      models: (preset?.models ?? []).map(name => ({ name })),
     };
     await providersStorage.set(list => [...list, provider]);
   };

@@ -47,8 +47,9 @@ export const DEFAULT_SETTINGS: Settings = {
   turnCap: 100,
   customInstructions: '',
   theme: 'system',
-  uiLanguage: 'auto',
-  responseLanguage: 'auto',
+  // Fork defaults: family users read Simplified Chinese (upstream ships 'auto' for both).
+  uiLanguage: 'zh_CN',
+  responseLanguage: 'Simplified Chinese',
   voiceModel: null,
   dictationLanguage: 'auto',
   autoNoticeShown: false,

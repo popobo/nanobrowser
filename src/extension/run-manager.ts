@@ -741,6 +741,8 @@ export class RunManager {
         'nb.providers',
         'nb.keys',
         'nb.siteRules',
+        'nb.ozon',
+        'nb.ozon.keys',
         UPGRADE_KEY,
         WHATS_NEW_KEY,
         RATING_KEY,

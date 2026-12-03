@@ -79,10 +79,10 @@ export function SalesTab({ dashboard }: { dashboard: DashboardStore }) {
       ),
       fetchAnalytics(client, { dateFrom, dateTo }).then(({ result }) =>
         setAnalytics(
-          (result ?? []).map(row => ({
-            day: row.timestamp?.slice(0, 10) ?? row.dimension?.[0]?.id ?? '?',
-            revenue: row.metrics?.revenue !== undefined ? Number(row.metrics.revenue) || null : null,
-            units: row.metrics?.ordered_units !== undefined ? Number(row.metrics.ordered_units) || null : null,
+          (result?.data ?? []).map(row => ({
+            day: row.dimensions?.[0]?.id ?? '?',
+            revenue: row.metrics?.[0] !== undefined ? Number(row.metrics[0]) || null : null,
+            units: row.metrics?.[1] !== undefined ? Number(row.metrics[1]) || null : null,
           })),
         ),
       ),

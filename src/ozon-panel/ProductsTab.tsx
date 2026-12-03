@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ozonErrorMessage } from '@src/ozon/client';
 import { fetchAllPrices, fetchProductInfos, setPrices, setStocks } from '@src/ozon/endpoints';
 import type { PriceRowView } from '@src/ozon/normalize';
-import { isStockPlaceholder, normalizePriceItem, stockName } from '@src/ozon/normalize';
+import { infoArchived, infoStatusName, infoStockPresent, isStockPlaceholder, normalizePriceItem, stockName } from '@src/ozon/normalize';
 import type { OzonProductInfo } from '@src/ozon/types';
 import { checkPrice, checkStock } from '@src/ozon/validate';
 import { Button, Input } from '@src/ui/components';
@@ -23,8 +23,8 @@ const MAX_ROWS = 200;
 
 interface ProductRow extends PriceRowView {
   status?: string;
-  present?: number | null;
-  archived?: boolean;
+  present: number | null;
+  archived: boolean;
 }
 
 function toneChipClass(tone: PriceRowView['tone']): string {
@@ -63,7 +63,7 @@ export function ProductsTab({ dashboard }: { dashboard: DashboardStore }) {
         picked.map(item => {
           const view = normalizePriceItem(item);
           const info = byId.get(view.productId ?? -1);
-          return { ...view, status: info?.status?.status_name, present: info?.stocks?.present ?? null, archived: info?.archived };
+          return { ...view, status: infoStatusName(info), present: infoStockPresent(info), archived: infoArchived(info) };
         }),
       );
       setLoading(false);

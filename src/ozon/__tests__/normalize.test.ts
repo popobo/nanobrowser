@@ -4,6 +4,9 @@ import {
   dayRangeBeijing,
   dayRangeMsk,
   indexTone,
+  infoArchived,
+  infoStatusName,
+  infoStockPresent,
   isStockPlaceholder,
   normalizePosting,
   normalizePriceItem,
@@ -68,18 +71,18 @@ describe('normalizePosting', () => {
 });
 
 describe('normalizePriceItem', () => {
-  it('coerces the string fields and maps the index color', () => {
+  it('coerces the nested price object and maps the index color', () => {
     const row = normalizePriceItem({
       product_id: 7,
       offer_id: 'o-7',
-      price: '199.00',
-      old_price: '259.00',
+      price: { price: '199.00', old_price: '259.00', min_price: '120', currency_code: 'CNY' },
       min_price: '150',
       price_indexes: { color_index: 'RED' },
       commissions: { sales_percent_rfbs: 18.5 },
     });
     expect(row.price).toBe(199);
     expect(row.oldPrice).toBe(259);
+    expect(row.minPrice).toBe(120);
     expect(row.marketMinRub).toBe(150);
     expect(row.tone).toBe('bad');
     expect(row.commissionPct).toBe(18.5);
@@ -93,9 +96,24 @@ describe('stock placeholders', () => {
     expect(isStockPlaceholder(100)).toBe(true);
     expect(isStockPlaceholder(3)).toBe(false);
     expect(isStockPlaceholder(null)).toBe(false);
+    // 真实 API 拼写带 ё；兼容老快照的 е 拼写
+    expect(stockName('Продаётся')).toBe('在售');
     expect(stockName('Продается')).toBe('在售');
     expect(stockName('Готов к продаже')).toBe('待售（无库存）');
     expect(stockName('Не продается')).toBe('停售');
     expect(stockName(undefined)).toBe('未知');
+  });
+
+  it('sums the per-source stock rows and reads the plural statuses', () => {
+    const info = {
+      id: 7,
+      statuses: { status_name: 'Продаётся' },
+      stocks: { has_stock: true, stocks: [{ present: 40, source: 'fbs' }, { present: 60, reserved: 2, source: 'fbo' }] },
+    };
+    expect(infoStockPresent(info)).toBe(100);
+    expect(infoStatusName(info)).toBe('Продаётся');
+    expect(infoArchived(info)).toBe(false);
+    expect(infoStockPresent(undefined)).toBeNull();
+    expect(infoStockPresent({ stocks: { stocks: [] } })).toBeNull();
   });
 });

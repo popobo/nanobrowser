@@ -84,6 +84,10 @@ function toolGuide(tools: string[]): string {
       'Example: the user asks to add an item to the cart. snapshot → click [a7] "Add to cart" → the receipt shows "effect: changed" and the diff shows the cart count → done(success, "Added …").',
     );
   }
+  if (tools.some(t => t.startsWith('ozon_')))
+    lines.push(
+      '- Questions about the user\'s own Ozon store (sales, orders, products, prices, stock, settlements) are answered with the ozon_* store tools, which call the store\'s API directly. Never open the seller website (seller.ozon.ru) for them: the store\'s numbers are not on its web pages.',
+    );
   return lines.join('\n');
 }
 

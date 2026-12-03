@@ -69,7 +69,8 @@ describe('runOzonTool', () => {
           has_next: false,
         };
       }
-      if (path === '/v1/analytics/data') return { result: [{ metrics: { revenue: 1234, ordered_units: 3 } }] };
+      if (path === '/v1/analytics/data')
+        return { result: { data: [{ dimensions: [{ id: '2026-12-03', name: '' }], metrics: [1234, 3] }] } };
       throw new Error(`unexpected ${path}`);
     });
     const out = await runOzonTool('ozon_overview', {}, approve, { client, storeName: 'hunqi', nowMs: NOW });
@@ -79,7 +80,7 @@ describe('runOzonTool', () => {
     // The 04:00 Beijing order is in Beijing's today but not Moscow's.
     expect(out.text).toMatch(/today .* Beijing time: 2 orders \/ 4 units/);
     expect(out.text).toMatch(/today .* Moscow time: 1 orders \/ 1 units/);
-    expect(out.text).toContain('1234 RUB');
+    expect(out.text).toContain('revenue 1234 RUB, ordered_units 3');
     expect(out.text).toContain('ZD-1 at 2026-12-05T00:00:00Z (2d left, urgent)');
   });
 
@@ -136,26 +137,27 @@ describe('runOzonTool', () => {
     const client = fakeClient((path, body) => {
       if (path === '/v5/product/info/prices') {
         const filter = (body as { filter: { offer_id?: string[] } }).filter;
-        if (filter.offer_id) return { items: [{ product_id: 7, offer_id: 'o-7', price: '25', old_price: '50' }], cursor: '' };
+        if (filter.offer_id) return { items: [{ product_id: 7, offer_id: 'o-7', price: { price: '25', old_price: '50' } }], cursor: '' };
         return {
           items: [
-            { product_id: 7, offer_id: 'o-7', price: '25.00', old_price: '50.00', price_indexes: { color_index: 'RED' }, commissions: { sales_percent_rfbs: 18 } },
-            { product_id: 8, offer_id: 'o-8', price: '10.00', price_indexes: { color_index: 'GREEN' } },
+            { product_id: 7, offer_id: 'o-7', price: { price: '25.00', old_price: '50.00' }, price_indexes: { color_index: 'RED' }, commissions: { sales_percent_rfbs: 18 } },
+            { product_id: 8, offer_id: 'o-8', price: { price: '10.00' }, price_indexes: { color_index: 'GREEN' } },
           ],
           cursor: '',
         };
       }
       if (path === '/v3/product/info/list') {
         expect((body as { product_id: number[] }).product_id).toEqual([7, 8]);
-        return { items: [{ id: 7, status: { status_name: 'Продается' }, stocks: { present: 100 } }] };
+        // 真实形状：statuses 复数 + ё 拼写 + stocks.stocks[] 按 source 分条
+        return { items: [{ id: 7, statuses: { status_name: 'Продаётся' }, stocks: { has_stock: true, stocks: [{ present: 100, reserved: 0, source: 'fbs' }] } }] };
       }
       throw new Error(`unexpected ${path}`);
     });
     const out = await runOzonTool('ozon_products', {}, approve, { client });
     expect(out.isError).toBe(false);
-    expect(out.text).toContain('o-7 · CNY 25.00 (old 50.00) · index RED · comm 18%');
-    expect(out.text).toContain('stock 100(占位)');
-    expect(out.text).toContain('o-8 · CNY 10.00'); // 两条都在 limit 内
+    expect(out.text).toContain('o-7 · CNY 25 (old 50) · index RED · comm 18%');
+    expect(out.text).toContain('在售 · stock 100(占位)');
+    expect(out.text).toContain('o-8 · CNY 10'); // 两条都在 limit 内
     expect(out.text).toContain('placeholder');
   });
 
@@ -164,8 +166,8 @@ describe('runOzonTool', () => {
       if (path === '/v5/product/info/prices')
         return {
           items: [
-            { product_id: 7, offer_id: 'o-7', price: '25', price_indexes: { color_index: 'RED' } },
-            { product_id: 8, offer_id: 'o-8', price: '10', price_indexes: { color_index: 'GREEN' } },
+            { product_id: 7, offer_id: 'o-7', price: { price: '25' }, price_indexes: { color_index: 'RED' } },
+            { product_id: 8, offer_id: 'o-8', price: { price: '10' }, price_indexes: { color_index: 'GREEN' } },
           ],
           cursor: '',
         };
@@ -182,7 +184,7 @@ describe('runOzonTool', () => {
     const seen: OzonWriteRequest[] = [];
     const client = fakeClient(path => {
       expect(path).toBe('/v5/product/info/prices');
-      return { items: [{ product_id: 7, offer_id: 'o-7', price: '300', old_price: '310' }], cursor: '' };
+      return { items: [{ product_id: 7, offer_id: 'o-7', price: { price: '300', old_price: '310' } }], cursor: '' };
     });
     const out = await runOzonTool('ozon_set_price', { offer_id: 'o-7', price: 300 }, confirmCapture(seen), { client });
     expect(out.isError).toBe(true);
@@ -194,7 +196,7 @@ describe('runOzonTool', () => {
   it('prices with a compliant old_price pass the check and send after approval', async () => {
     const bodies: Array<{ prices?: Array<Record<string, unknown>> }> = [];
     const client = fakeClient((path, body) => {
-      if (path === '/v5/product/info/prices') return { items: [{ product_id: 7, offer_id: 'o-7', price: '300', old_price: '310' }], cursor: '' };
+      if (path === '/v5/product/info/prices') return { items: [{ product_id: 7, offer_id: 'o-7', price: { price: '300', old_price: '310' } }], cursor: '' };
       if (path === '/v1/product/import/prices') {
         bodies.push(body as { prices?: Array<Record<string, unknown>> });
         return { result: [{}] };
@@ -209,7 +211,7 @@ describe('runOzonTool', () => {
 
   it('limits a product to 10 price changes per hour', async () => {
     const client = fakeClient(path => {
-      if (path === '/v5/product/info/prices') return { items: [{ product_id: 7, offer_id: 'rate-1', price: '100' }], cursor: '' };
+      if (path === '/v5/product/info/prices') return { items: [{ product_id: 7, offer_id: 'rate-1', price: { price: '100' } }], cursor: '' };
       if (path === '/v1/product/import/prices') return { result: [{}] };
       throw new Error(`unexpected ${path}`);
     });
@@ -230,7 +232,7 @@ describe('runOzonTool', () => {
     // 另一个 offer 不受影响
     const other = await runOzonTool('ozon_set_price', { offer_id: 'rate-2', price: 100, old_price: 150 }, approve, {
       client: fakeClient(path => {
-        if (path === '/v5/product/info/prices') return { items: [{ product_id: 9, offer_id: 'rate-2', price: '100' }], cursor: '' };
+        if (path === '/v5/product/info/prices') return { items: [{ product_id: 9, offer_id: 'rate-2', price: { price: '100' } }], cursor: '' };
         if (path === '/v1/product/import/prices') return { result: [{}] };
         throw new Error(`unexpected ${path}`);
       }),
@@ -261,7 +263,7 @@ describe('runOzonTool', () => {
     const bodies: Array<Record<string, unknown>> = [];
     const client = fakeClient((_path, body) => {
       bodies.push(body as Record<string, unknown>);
-      return { result: [{ timestamp: '2026-12-02T00:00:00Z', metrics: { revenue: '1234.5', ordered_units: 7 } }] };
+      return { result: { data: [{ dimensions: [{ id: '2026-12-02', name: '' }], metrics: ['1234.5', 7] }] } };
     });
     const out = await runOzonTool('ozon_sales', { days: 3 }, approve, { client, nowMs: NOW });
     expect(out.isError).toBe(false);

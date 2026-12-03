@@ -2,7 +2,7 @@
 // loose fields into them. The traps the ozon-seller skill logged are encoded here, so the UI cannot repeat
 // them: two timezones for "today", two currencies that must never be summed, stock placeholders, and the
 // 5-day shipping deadline.
-import type { OzonPosting, OzonPostingProduct, OzonPriceItem } from './types';
+import type { OzonPosting, OzonPostingProduct, OzonPriceItem, OzonProductInfo } from './types';
 
 // Russia and China have no daylight saving: fixed offsets.
 const MSK_OFFSET_MS = 3 * 3_600_000;
@@ -116,6 +116,8 @@ export interface PriceRowView {
   oldPrice: number | null;
   minPrice: number | null;
   tone: IndexTone;
+  /** The API's own color word (RED / GREEN / YELLOW / WITHOUT_INDEX), for filtering and display. */
+  color: string;
   /** The marketplace's own lowest price, in RUB (the API's `min_price` — a different currency than `price`). */
   marketMinRub: number | null;
   commissionPct: number | null;
@@ -133,10 +135,11 @@ export function normalizePriceItem(item: OzonPriceItem): PriceRowView {
   return {
     productId: item.product_id ?? null,
     offerId: item.offer_id ?? '',
-    price: num(item.price),
-    oldPrice: num(item.old_price),
-    minPrice: num(item.min_price),
+    price: num(item.price?.price),
+    oldPrice: num(item.price?.old_price),
+    minPrice: num(item.price?.min_price),
     tone: indexTone(item.price_indexes?.color_index),
+    color: item.price_indexes?.color_index ?? 'UNKNOWN',
     marketMinRub: num(item.min_price),
     commissionPct: item.commissions?.sales_percent_rfbs ?? null,
   };
@@ -153,15 +156,33 @@ export function isStockPlaceholder(present: number | null | undefined): boolean 
 }
 
 export function stockName(status: string | undefined): string {
-  // The Russian status names the store actually sees on the cards.
+  // The Russian status names the store actually sees on the cards ("Продаётся" — the API spells it with ё).
   switch (status) {
     case 'Продается':
+    case 'Продаётся':
       return '在售';
     case 'Готов к продаже':
       return '待售（无库存）';
     case 'Не продается':
+    case 'Не продаётся':
       return '停售';
     default:
       return status ?? '未知';
   }
+}
+
+/** The card's total FBS stock: the per-source counts summed. 100 is usually the store's placeholder. */
+export function infoStockPresent(info: OzonProductInfo | undefined): number | null {
+  const rows = info?.stocks?.stocks ?? [];
+  if (!rows.length) return null;
+  const total = rows.reduce((sum, row) => sum + (row.present ?? 0), 0);
+  return Number.isFinite(total) ? total : null;
+}
+
+export function infoStatusName(info: OzonProductInfo | undefined): string | undefined {
+  return info?.statuses?.status_name;
+}
+
+export function infoArchived(info: OzonProductInfo | undefined): boolean {
+  return info?.is_archived ?? false;
 }

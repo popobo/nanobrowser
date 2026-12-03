@@ -5,7 +5,19 @@ import type { OzonClient } from '@src/ozon/client';
 import { createOzonClient, ozonErrorMessage } from '@src/ozon/client';
 import { fetchAllPrices, fetchAllProducts, fetchAnalytics, fetchOrders, fetchProductInfos, fetchSettlement, setPrices, setStocks, setTrackingNumber } from '@src/ozon/endpoints';
 import type { PriceRow } from '@src/ozon/endpoints';
-import { dayKey, dayRangeBeijing, dayRangeMsk, isStockPlaceholder, normalizePosting, stockName, timezoneOffset } from '@src/ozon/normalize';
+import {
+  dayKey,
+  dayRangeBeijing,
+  dayRangeMsk,
+  infoArchived,
+  infoStatusName,
+  infoStockPresent,
+  isStockPlaceholder,
+  normalizePosting,
+  normalizePriceItem,
+  stockName,
+  timezoneOffset,
+} from '@src/ozon/normalize';
 import { checkFinance, checkOrders, checkProducts, checkSales, checkSetPrice, checkSetStock, checkSetTracking, OZON_TOOLS } from '@src/agent/ozon-tools';
 import { checkPrice } from '@src/ozon/validate';
 import type { AgentTool } from '@src/agent/tools';
@@ -78,10 +90,11 @@ async function overview(
   ];
   try {
     const analytics = await fetchAnalytics(client, { dateFrom: MSK_DAY(msk.startMs), dateTo: MSK_DAY(msk.startMs) });
-    const row = analytics.result?.[0]?.metrics;
+    const row = analytics.result?.data?.[0];
+    const metrics = row?.metrics ?? [];
     if (row)
       lines.push(
-        `platform analytics for the Moscow day ${MSK_DAY(msk.startMs)}: revenue ${row.revenue ?? '?'} RUB, ordered_units ${row.ordered_units ?? '?'}`,
+        `platform analytics for the Moscow day ${row.dimensions?.[0]?.id ?? MSK_DAY(msk.startMs)}: revenue ${metrics[0] ?? '?'} RUB, ordered_units ${metrics[1] ?? '?'}`,
       );
   } catch (error) {
     lines.push(`platform analytics unavailable: ${ozonErrorMessage(error)}`);
@@ -168,28 +181,28 @@ async function listProducts(
   const check = checkProducts(args);
   if (!check.ok) return { text: `error INVALID_ARGUMENT\n${check.reason}`, isError: true };
   const { items: prices } = await fetchAllPrices(client, { visibility: 'ALL' });
-  const filtered = prices.filter(item => {
-    const color = (item.price_indexes?.color_index ?? '').toLowerCase();
-    if (check.tone !== 'all' && color !== check.tone) return false;
-    if (check.query && !(item.offer_id ?? '').toLowerCase().includes(check.query.toLowerCase())) return false;
+  const views = prices.map(normalizePriceItem);
+  const filtered = views.filter(row => {
+    // 过滤与展示都用 API 的原始色词（RED/GREEN/YELLOW/WITHOUT_INDEX）
+    if (check.tone !== 'all' && row.color.toLowerCase() !== check.tone) return false;
+    if (check.query && !row.offerId.toLowerCase().includes(check.query.toLowerCase())) return false;
     return true;
   });
   const picked = filtered.slice(0, check.limit);
   if (!picked.length)
     return { text: `ozon_products · no products match (tone ${check.tone}${check.query ? `, offer_id ~ "${check.query}"` : ''}).`, isError: false };
-  const infos = await fetchProductInfos(client, picked.map(p => p.product_id).filter((x): x is number => x !== undefined));
+  const infos = await fetchProductInfos(client, picked.map(p => p.productId).filter((x): x is number => x !== null));
   const byProductId = new Map(infos.map(info => [info.id, info]));
-  const lines = picked.map(item => {
-    const info = byProductId.get(item.product_id ?? -1);
-    const price = item.price ?? '?';
-    const old = item.old_price ? ` (old ${item.old_price})` : '';
-    const tone = item.price_indexes?.color_index ?? '?';
-    const commission = item.commissions?.sales_percent_rfbs;
-    const status = stockName(info?.status?.status_name);
-    const present = info?.stocks?.present;
-    const stock = present === undefined || present === null ? '?' : isStockPlaceholder(present) ? `${present}(占位)` : String(present);
-    const archived = info?.archived ? ' · 已归档' : '';
-    return `${item.offer_id ?? '?'} · CNY ${price}${old} · index ${tone}${commission !== undefined && commission !== null ? ` · comm ${commission}%` : ''} · ${status} · stock ${stock}${archived}`;
+  const lines = picked.map(row => {
+    const info = byProductId.get(row.productId ?? -1);
+    const price = row.price === null ? '?' : `CNY ${row.price}`;
+    const old = row.oldPrice === null ? '' : ` (old ${row.oldPrice})`;
+    const commission = row.commissionPct;
+    const status = stockName(infoStatusName(info));
+    const present = infoStockPresent(info);
+    const stock = present === null ? '?' : isStockPlaceholder(present) ? `${present}(占位)` : String(present);
+    const archived = infoArchived(info) ? ' · 已归档' : '';
+    return `${row.offerId} · ${price}${old} · index ${row.color}${commission !== null ? ` · comm ${commission}%` : ''} · ${status} · stock ${stock}${archived}`;
   });
   return {
     text: `ozon_products · ${lines.length} shown (of ${filtered.length} matching), tone ${check.tone}\n${lines.join('\n')}\nstock 100(占位) = the store's placeholder count, not real inventory.`,
@@ -216,7 +229,8 @@ async function changePrice(
   const current = items[0];
   if (!current)
     return { text: `error NOT_FOUND (nothing sent)\nNo product with offer_id ${check.offerId}.`, isError: true };
-  const currentOldPrice = current.old_price === undefined ? undefined : Number(current.old_price) || null;
+  const currentPrice = current.price?.price;
+  const currentOldPrice = current.price?.old_price === undefined ? undefined : Number(current.price.old_price) || null;
   if (check.oldPrice !== undefined) {
     const checked = checkPrice(check.price, check.oldPrice);
     if (!checked.ok) return { text: `error INVALID_ARGUMENT (nothing sent)\n${check.offerId}: ${checked.reason}`, isError: true };
@@ -228,7 +242,7 @@ async function changePrice(
   if (check.oldPrice !== undefined) row.old_price = check.oldPrice;
   const answer = await confirm({
     action: 'set_price',
-    summary: `把 ${check.offerId} 的价格从 ${current.price ?? '?'} 改为 ${check.price}${check.oldPrice !== undefined ? `（old_price ${check.oldPrice}）` : '（保留现有划线价）'}`,
+    summary: `把 ${check.offerId} 的价格从 ${currentPrice ?? '?'} 改为 ${check.price}${check.oldPrice !== undefined ? `（old_price ${check.oldPrice}）` : '（保留现有划线价）'}`,
     payload: JSON.stringify({ prices: [row] }, null, 2),
   });
   if (answer !== 'approve')
@@ -275,15 +289,15 @@ async function sales(client: OzonClient, args: Record<string, unknown>, nowMs?: 
   const toDay = dayKey(now, timezoneOffset('msk'));
   const fromDay = dayKey(now - (check.days - 1) * 86_400_000, timezoneOffset('msk'));
   const { result } = await fetchAnalytics(client, { dateFrom: fromDay, dateTo: toDay });
-  const rows = result ?? [];
+  const rows = result?.data ?? [];
   if (!rows.length)
     return { text: `ozon_sales · no analytics rows for ${fromDay}..${toDay} (Moscow days) — a store with no orders in the window reads as empty.`, isError: false };
   const lines = rows.map(row => {
-    const day = row.timestamp?.slice(0, 10) ?? row.dimension?.[0]?.id ?? '?';
-    return `${day} · revenue ${row.metrics?.revenue ?? '?'} RUB · ordered_units ${row.metrics?.ordered_units ?? '?'}`;
+    const metrics = row.metrics ?? [];
+    return `${row.dimensions?.[0]?.id ?? '?'} · revenue ${metrics[0] ?? '?'} RUB · ordered_units ${metrics[1] ?? '?'}`;
   });
-  const totalRub = rows.reduce((sum, row) => sum + (Number(row.metrics?.revenue) || 0), 0);
-  const totalUnits = rows.reduce((sum, row) => sum + (Number(row.metrics?.ordered_units) || 0), 0);
+  const totalRub = rows.reduce((sum, row) => sum + (Number(row.metrics?.[0]) || 0), 0);
+  const totalUnits = rows.reduce((sum, row) => sum + (Number(row.metrics?.[1]) || 0), 0);
   return {
     text: `ozon_sales · ${rows.length} days ${fromDay}..${toDay}, Moscow-time days, revenue in RUB (never CNY — do not add to order amounts)\n${lines.join('\n')}\ntotal: ${totalRub.toFixed(2)} RUB / ${totalUnits} units`,
     isError: false,

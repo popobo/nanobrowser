@@ -196,11 +196,11 @@ export function setTrackingNumber(client: OzonClient, postingNumber: string, tra
   return client.call('/v2/fbs/posting/tracking-number/set', { posting_number: postingNumber, tracking_number: trackingNumber });
 }
 
-/** `/v1/analytics/data`: day rows, MSK days, `revenue` in RUB. */
+/** `/v1/analytics/data`: day rows under `result.data`, MSK days, positional metrics (revenue first, in RUB). */
 export function fetchAnalytics(
   client: OzonClient,
   { dateFrom, dateTo, metrics = ['revenue', 'ordered_units'] }: { dateFrom: string; dateTo: string; metrics?: string[] },
-): Promise<{ result?: OzonAnalyticsRow[] }> {
+): Promise<{ result?: { data?: OzonAnalyticsRow[] } }> {
   return client.call('/v1/analytics/data', {
     date_from: dateFrom,
     date_to: dateTo,

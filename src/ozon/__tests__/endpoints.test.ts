@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchAllProducts, fetchOrders, setStocks } from '../endpoints';
+import { fetchAllProducts, fetchOrders, fetchReviews, setStocks } from '../endpoints';
+import { OzonApiError } from '../client';
 import type { OzonClient } from '../client';
 
 function clientWith(handler: (methodPath: string, body: unknown) => unknown): OzonClient {
@@ -67,5 +68,21 @@ describe('endpoint wrappers', () => {
     expect((bodies[0] as { stocks: unknown[] }).stocks.length).toBe(100);
     expect((bodies[1] as { stocks: unknown[] }).stocks.length).toBe(50);
     expect(out.total).toBe(0); // empty results, none failed
+  });
+
+  it('probes /v2/review/list first, clamps the limit into [20,100] and reports the subscription wall as-is', async () => {
+    const paths: string[] = [];
+    const bodies: Array<{ limit?: number }> = [];
+    const client = clientWith((path, b) => {
+      paths.push(path);
+      bodies.push(b as { limit?: number });
+      // 2026-12-03 实测：v2 存在但本店未订阅 → 403 PermissionDenied
+      throw new OzonApiError(403, path, `${path}: HTTP 403: not available with existing subscription (code=7)`, 7);
+    });
+    const error = await fetchReviews(client, { limit: 5 }).catch((e: unknown) => e);
+    expect(paths).toEqual(['/v2/review/list']); // 403 立即上抛，不空试 v1
+    expect(bodies[0].limit).toBe(20); // 官方约束 limit ∈ [20,100]，过小值被夹紧
+    expect(error).toBeInstanceOf(OzonApiError);
+    expect((error as OzonApiError).message).toContain('subscription');
   });
 });

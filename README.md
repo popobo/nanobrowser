@@ -9,7 +9,12 @@
 > 1. 默认界面与回复语言改为简体中文（`src/store/settings.ts` 的 `DEFAULT_SETTINGS`）
 > 2. Providers 预置卡新增「阿里云 DashScope」（`src/options/ProvidersSection.tsx` 的 `PRESETS`，走 OpenAI 兼容 chat completions，预填 qwen-plus / qwen-flash）
 > 3. 扩展名与页面标题改为「选品助手」（`public/_locales/`、`entrypoints/*/index.html`）
-> 4. `src/llm/`、`src/agent/`、`src/browser-control/` 核心一律未动
+> 4. Ozon 店铺管理（本 fork 的增量功能，全部在新增目录，上游目录基本不动）：
+>    `src/ozon/`（Seller API 客户端与口径归一化）、`src/ozon-panel/`（看板页 `ozon.html`：订单/商品/销售/评论）、
+>    `src/extension/ozon-agent.ts`（agent 店铺工具执行）、`src/agent/ozon-tools.ts`（工具定义）、`src/store/ozon.ts`（多店凭据）。
+>    agent 工具在面板里问「今天卖了多少/有没有要超时的单/帮我改价」即可触发；写操作默认弹卡确认。
+>    评论 API 需 Ozon 付费订阅（2026-12-03 实测 403），未订阅时看板评论页如实提示。
+> 5. `src/llm/`、`src/browser-control/` 核心一律未动（`src/agent/` 仅在 tools.ts 增量注册）
 >
 > **同步上游**：`git fetch upstream && git rebase upstream/master`（冲突大概率落在上面 4 处，都很小）
 > **本机构建**：Node ≥ 24.22.1（nvm）+ `corepack enable` + `pnpm install && pnpm build`（产物在 `dist/`）。

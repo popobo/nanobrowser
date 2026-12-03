@@ -218,6 +218,9 @@ export function fetchSettlement(client: OzonClient, month: string): Promise<Reco
 /**
  * The review list, `/v2/review/list` first and `/v1/review/list` when v2 answers 404 (404 means the version
  * does not exist; a parameter error means it does). The chosen version is remembered for the session.
+ * Probed against the real API (2026-12-03): v2 exists and wants `limit` inside [20, 100], and BOTH versions
+ * answer 403 "not available with existing subscription" for a store without Ozon's paid API tier — that
+ * PermissionDenied propagates as-is, since only a subscription can lift it.
  */
 let reviewVersion: '/v2/review/list' | '/v1/review/list' | null = null;
 
@@ -225,11 +228,12 @@ export async function fetchReviews(client: OzonClient, { limit = 50, status = 'A
   items: OzonReview[];
   version: string;
 }> {
+  const bounded = Math.min(100, Math.max(20, limit));
   const versions: Array<'/v2/review/list' | '/v1/review/list'> = reviewVersion ? [reviewVersion] : ['/v2/review/list', '/v1/review/list'];
   let lastError: unknown = null;
   for (const version of versions) {
     try {
-      const res = await client.call<{ reviews?: OzonReview[]; items?: OzonReview[] }>(version, { status, limit });
+      const res = await client.call<{ reviews?: OzonReview[]; items?: OzonReview[] }>(version, { status, limit: bounded });
       reviewVersion = version;
       return { items: res.reviews ?? res.items ?? [], version };
     } catch (error) {

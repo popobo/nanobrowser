@@ -559,5 +559,8 @@
   "ozon.sales.settlementTitle": "Monthly settlements",
   "ozon.sales.settlementNote": "The store–Ozon mutual settlement, one row per month; a month with no transactions shows as such.",
   "ozon.sales.month": "Month",
-  "ozon.sales.settlement": "Documents"
+  "ozon.sales.settlement": "Documents",
+  "ozon.reviews.title": "Product reviews and buyer chats",
+  "ozon.reviews.blocked": "Ozon's review API needs a paid seller subscription this store does not have (the API answers 403 «not available with existing subscription», probed 2026-12-03). Once the store subscribes, this tab works with no further setup. Reply to reviews in the seller back office meanwhile.",
+  "ozon.reviews.none": "No reviews yet."
 }

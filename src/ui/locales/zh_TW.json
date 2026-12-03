@@ -559,5 +559,8 @@
   "ozon.sales.settlementTitle": "月度結算",
   "ozon.sales.settlementNote": "店鋪與 Ozon 的互結文件，按月一行；無交易的月份會如實顯示。",
   "ozon.sales.month": "月份",
-  "ozon.sales.settlement": "文件摘要"
+  "ozon.sales.settlement": "文件摘要",
+  "ozon.reviews.title": "商品評論與買家訊息",
+  "ozon.reviews.blocked": "Ozon 的評論 API 需要付費賣家訂閱，本店尚未訂閱（2026-12-03 實測 API 回傳 403 «not available with existing subscription»）。店鋪訂閱後本頁無需任何設定即可使用；期間請到賣家後台回覆評論。",
+  "ozon.reviews.none": "還沒有評論。"
 }

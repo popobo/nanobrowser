@@ -559,5 +559,8 @@
   "ozon.sales.settlementTitle": "月度结算",
   "ozon.sales.settlementNote": "店铺与 Ozon 的互结文件，按月一行；无交易的月份会如实显示。",
   "ozon.sales.month": "月份",
-  "ozon.sales.settlement": "文件摘要"
+  "ozon.sales.settlement": "文件摘要",
+  "ozon.reviews.title": "商品评论与买家消息",
+  "ozon.reviews.blocked": "Ozon 的评论 API 需要付费卖家订阅，本店尚未订阅（2026-12-03 实测 API 返回 403 «not available with existing subscription»）。店铺订阅后本页无需任何配置即可使用；期间请到卖家后台回复评论。",
+  "ozon.reviews.none": "还没有评论。"
 }

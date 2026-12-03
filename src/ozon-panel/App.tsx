@@ -16,6 +16,7 @@ import { OverviewTab } from './OverviewTab';
 import { OrdersTab } from './OrdersTab';
 import { ProductsTab } from './ProductsTab';
 import { SalesTab } from './SalesTab';
+import { ReviewsTab } from './ReviewsTab';
 
 type TabId = 'overview' | 'orders' | 'products' | 'sales' | 'reviews';
 
@@ -89,7 +90,7 @@ export function App() {
               {tab === 'orders' ? <OrdersTab dashboard={dashboard} /> : null}
               {tab === 'products' ? <ProductsTab dashboard={dashboard} /> : null}
               {tab === 'sales' ? <SalesTab dashboard={dashboard} /> : null}
-              {tab === 'reviews' ? <p className="px-3 text-[15px] text-nb-muted">{t('ozon.soon')}</p> : null}
+              {tab === 'reviews' ? <ReviewsTab dashboard={dashboard} /> : null}
             </main>
           </>
         ) : (

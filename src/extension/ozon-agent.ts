@@ -3,10 +3,10 @@
 // pass-through in Auto mode when confirmations are off).
 import type { OzonClient } from '@src/ozon/client';
 import { createOzonClient, ozonErrorMessage } from '@src/ozon/client';
-import { fetchAllPrices, fetchAllProducts, fetchAnalytics, fetchOrders, fetchProductInfos, setPrices, setStocks, setTrackingNumber } from '@src/ozon/endpoints';
+import { fetchAllPrices, fetchAllProducts, fetchAnalytics, fetchOrders, fetchProductInfos, fetchSettlement, setPrices, setStocks, setTrackingNumber } from '@src/ozon/endpoints';
 import type { PriceRow } from '@src/ozon/endpoints';
 import { dayKey, dayRangeBeijing, dayRangeMsk, isStockPlaceholder, normalizePosting, stockName, timezoneOffset } from '@src/ozon/normalize';
-import { checkOrders, checkProducts, checkSetPrice, checkSetStock, checkSetTracking, OZON_TOOLS } from '@src/agent/ozon-tools';
+import { checkFinance, checkOrders, checkProducts, checkSales, checkSetPrice, checkSetStock, checkSetTracking, OZON_TOOLS } from '@src/agent/ozon-tools';
 import { checkPrice } from '@src/ozon/validate';
 import type { AgentTool } from '@src/agent/tools';
 import { DEFAULT_OZON, ozonCredentials, ozonKeysStorage, ozonStorage } from '@src/store/ozon';
@@ -268,6 +268,46 @@ async function changeStock(
   }
 }
 
+async function sales(client: OzonClient, args: Record<string, unknown>, nowMs?: number): Promise<{ text: string; isError: boolean }> {
+  const check = checkSales(args);
+  if (!check.ok) return { text: `error INVALID_ARGUMENT\n${check.reason}`, isError: true };
+  const now = nowMs ?? Date.now();
+  const toDay = dayKey(now, timezoneOffset('msk'));
+  const fromDay = dayKey(now - (check.days - 1) * 86_400_000, timezoneOffset('msk'));
+  const { result } = await fetchAnalytics(client, { dateFrom: fromDay, dateTo: toDay });
+  const rows = result ?? [];
+  if (!rows.length)
+    return { text: `ozon_sales · no analytics rows for ${fromDay}..${toDay} (Moscow days) — a store with no orders in the window reads as empty.`, isError: false };
+  const lines = rows.map(row => {
+    const day = row.timestamp?.slice(0, 10) ?? row.dimension?.[0]?.id ?? '?';
+    return `${day} · revenue ${row.metrics?.revenue ?? '?'} RUB · ordered_units ${row.metrics?.ordered_units ?? '?'}`;
+  });
+  const totalRub = rows.reduce((sum, row) => sum + (Number(row.metrics?.revenue) || 0), 0);
+  const totalUnits = rows.reduce((sum, row) => sum + (Number(row.metrics?.ordered_units) || 0), 0);
+  return {
+    text: `ozon_sales · ${rows.length} days ${fromDay}..${toDay}, Moscow-time days, revenue in RUB (never CNY — do not add to order amounts)\n${lines.join('\n')}\ntotal: ${totalRub.toFixed(2)} RUB / ${totalUnits} units`,
+    isError: false,
+  };
+}
+
+/** A month whose settlement has no documents (the firm zero the skill documented) reads as such, not as an error. */
+async function finance(client: OzonClient, args: Record<string, unknown>, nowMs?: number): Promise<{ text: string; isError: boolean }> {
+  const check = checkFinance(args, nowMs);
+  if (!check.ok) return { text: `error INVALID_ARGUMENT\n${check.reason}`, isError: true };
+  try {
+    const res = await fetchSettlement(client, check.month);
+    return {
+      text: `ozon_finance · settlement for ${check.month}, amounts in the currency the documents show:\n${JSON.stringify(res, null, 2).slice(0, 2500)}`,
+      isError: false,
+    };
+  } catch (error) {
+    const message = ozonErrorMessage(error);
+    if (/finance document not found/i.test(message))
+      return { text: `ozon_finance · ${check.month}: no settlement documents — no transactions that month.`, isError: false };
+    return { text: `error OZON_API\n${message}`, isError: true };
+  }
+}
+
 /** Runs one Ozon tool call. `deps` is for the tests; production builds read chrome.storage. */
 export async function runOzonTool(
   toolName: string,
@@ -303,6 +343,10 @@ export async function runOzonTool(
       return changePrice(client, args, confirm, deps.nowMs);
     case 'ozon_set_stock':
       return changeStock(client, args, confirm);
+    case 'ozon_sales':
+      return sales(client, args, deps.nowMs);
+    case 'ozon_finance':
+      return finance(client, args, deps.nowMs);
     default:
       return { text: `error: ${toolName} is not available.`, isError: true };
   }

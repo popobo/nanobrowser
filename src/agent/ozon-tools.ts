@@ -2,6 +2,7 @@
 // user says so. Definitions and pure checks live here; the worker executes them (src/extension/ozon-agent.ts),
 // like `save_file` is defined here and saved in the worker.
 import type { AgentTool } from './tools';
+import { dayKey } from '@src/ozon/normalize';
 
 export const OZON_OVERVIEW_TOOL: AgentTool = {
   name: 'ozon_overview',
@@ -201,6 +202,62 @@ export function checkSetStock(args: Record<string, unknown>): OzonStockCheck {
   return { ok: true, offerId, stock };
 }
 
+export const OZON_SALES_TOOL: AgentTool = {
+  name: 'ozon_sales',
+  source: 'agent',
+  group: 'working',
+  description:
+    "The platform's own daily sales figures (the /v1/analytics/data report): revenue and ordered units per day. " +
+    'The days are Moscow-time calendar days and the revenue is in RUB — always say both when you report, and never ' +
+    'add or compare these RUB amounts with the CNY amounts of individual orders. This is the figure "how much did ' +
+    'we sell" is answered with, not the FBS order list.',
+  parameters: {
+    type: 'object',
+    properties: {
+      days: { type: 'number', description: 'How many days back, 1–90. Default 14.' },
+    },
+    additionalProperties: false,
+  },
+};
+
+export const OZON_FINANCE_TOOL: AgentTool = {
+  name: 'ozon_finance',
+  source: 'agent',
+  group: 'working',
+  description:
+    'One month\'s settlement documents (the mutual settlement between the store and Ozon). The month is a "YYYY-MM" ' +
+    'string, Moscow time. A month with no transactions answers "no documents" — that is a firm zero, not a failure. ' +
+    'Report the totals in the currency the documents show.',
+  parameters: {
+    type: 'object',
+    properties: {
+      month: { type: 'string', description: 'The month as YYYY-MM, e.g. 2026-11. Default: the current month.' },
+    },
+    additionalProperties: false,
+  },
+};
+
+export type OzonSalesCheck = { ok: true; days: number } | { ok: false; reason: string };
+
+/** Checks `ozon_sales` args: a sane window. */
+export function checkSales(args: Record<string, unknown>): OzonSalesCheck {
+  const days = args.days === undefined ? 14 : args.days;
+  if (typeof days !== 'number' || !Number.isFinite(days) || days < 1 || days > 90)
+    return { ok: false, reason: 'days must be a number from 1 to 90.' };
+  return { ok: true, days };
+}
+
+export type OzonFinanceCheck = { ok: true; month: string } | { ok: false; reason: string };
+
+/** Checks `ozon_finance` args: a YYYY-MM month, defaulting to the current one (Moscow time). */
+export function checkFinance(args: Record<string, unknown>, nowMs = Date.now()): OzonFinanceCheck {
+  const raw = args.month;
+  if (raw === undefined) return { ok: true, month: dayKey(nowMs, 3 * 3_600_000).slice(0, 7) };
+  if (typeof raw !== 'string' || !/^\d{4}-\d{2}$/.test(raw.trim()))
+    return { ok: false, reason: 'month must be YYYY-MM, e.g. 2026-11.' };
+  return { ok: true, month: raw.trim() };
+}
+
 /** Every Ozon tool the worker can run, offered only when a store is configured. */
 export const OZON_TOOLS: AgentTool[] = [
   OZON_OVERVIEW_TOOL,
@@ -209,4 +266,6 @@ export const OZON_TOOLS: AgentTool[] = [
   OZON_PRODUCTS_TOOL,
   OZON_SET_PRICE_TOOL,
   OZON_SET_STOCK_TOOL,
+  OZON_SALES_TOOL,
+  OZON_FINANCE_TOOL,
 ];

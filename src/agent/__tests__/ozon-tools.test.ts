@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkFinance,
   checkOrders,
   checkProducts,
+  checkSales,
   checkSetPrice,
   checkSetStock,
   checkSetTracking,
@@ -11,6 +13,8 @@ import {
   OZON_SET_PRICE_TOOL,
   OZON_SET_STOCK_TOOL,
   OZON_SET_TRACKING_TOOL,
+  OZON_SALES_TOOL,
+  OZON_FINANCE_TOOL,
   OZON_TOOLS,
 } from '../ozon-tools';
 import { kindOf, toolsForRun } from '../tools';
@@ -59,6 +63,19 @@ describe('ozon tool checks', () => {
     expect(checkSetStock({ stock: 3 }).ok).toBe(false);
   });
 
+  it('checks ozon_sales and ozon_finance args', () => {
+    expect(checkSales({})).toEqual({ ok: true, days: 14 });
+    expect(checkSales({ days: 90 })).toEqual({ ok: true, days: 90 });
+    expect(checkSales({ days: 91 }).ok).toBe(false);
+    expect(checkSales({ days: 0 }).ok).toBe(false);
+    // 缺省月份 = 当下的莫斯科时间月份（UTC+3）
+    const now = Date.parse('2026-12-03T23:30:00Z'); // 莫斯科已是 12-04 凌晨
+    expect(checkFinance({}, now)).toEqual({ ok: true, month: '2026-12' });
+    expect(checkFinance({ month: ' 2026-11 ' })).toEqual({ ok: true, month: '2026-11' });
+    expect(checkFinance({ month: '2026-1' }).ok).toBe(false);
+    expect(checkFinance({ month: 'November' }).ok).toBe(false);
+  });
+
   it('every tool is in the list, offered to a run, and typed', () => {
     expect(OZON_TOOLS).toEqual([
       OZON_OVERVIEW_TOOL,
@@ -67,12 +84,16 @@ describe('ozon tool checks', () => {
       OZON_PRODUCTS_TOOL,
       OZON_SET_PRICE_TOOL,
       OZON_SET_STOCK_TOOL,
+      OZON_SALES_TOOL,
+      OZON_FINANCE_TOOL,
     ]);
     const tools = toolsForRun({ vision: false, agentTools: OZON_TOOLS });
     for (const tool of OZON_TOOLS) expect(tools.map(t => t.name)).toContain(tool.name);
     expect(kindOf('ozon_overview', {})).toBe('read');
     expect(kindOf('ozon_orders', {})).toBe('read');
     expect(kindOf('ozon_products', {})).toBe('read');
+    expect(kindOf('ozon_sales', {})).toBe('read');
+    expect(kindOf('ozon_finance', {})).toBe('read');
     expect(kindOf('ozon_set_tracking', {})).toBe('mutate');
     expect(kindOf('ozon_set_price', {})).toBe('mutate');
     expect(kindOf('ozon_set_stock', {})).toBe('mutate');

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { runOzonTool } from '../ozon-agent';
 import type { OzonConfirm, OzonWriteRequest } from '../ozon-agent';
 import type { OzonClient } from '@src/ozon/client';
+import { OzonApiError } from '@src/ozon/client';
 
 function fakeClient(handler: (methodPath: string, body: unknown) => unknown): OzonClient {
   return {
@@ -254,6 +255,41 @@ describe('runOzonTool', () => {
     const refused = await runOzonTool('ozon_set_stock', { offer_id: 'o-7', stock: 3 }, decline, { client });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain('declined');
+  });
+
+  it('sales reads the analytics report with the Moscow-day window and RUB wording', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const client = fakeClient((_path, body) => {
+      bodies.push(body as Record<string, unknown>);
+      return { result: [{ timestamp: '2026-12-02T00:00:00Z', metrics: { revenue: '1234.5', ordered_units: 7 } }] };
+    });
+    const out = await runOzonTool('ozon_sales', { days: 3 }, approve, { client, nowMs: NOW });
+    expect(out.isError).toBe(false);
+    expect(out.text).toContain('Moscow-time days');
+    expect(out.text).toContain('revenue 1234.5 RUB');
+    expect(out.text).toContain('total: 1234.50 RUB / 7 units');
+    expect(String(bodies[0].date_from)).toBe('2026-12-01');
+    expect(String(bodies[0].date_to)).toBe('2026-12-03');
+  });
+
+  it('finance reports a no-document month as a firm zero, not an error', async () => {
+    const empty = await runOzonTool('ozon_finance', { month: '2026-11' }, approve, {
+      client: fakeClient(path => {
+        expect(path).toBe('/v1/finance/mutual-settlement');
+        throw new OzonApiError(404, '/v1/finance/mutual-settlement', '/v1/finance/mutual-settlement: HTTP 404: finance document not found (code=40401)', 40401);
+      }),
+    });
+    expect(empty.isError).toBe(false);
+    expect(empty.text).toContain('no settlement documents');
+    expect(empty.text).toContain('2026-11');
+    // 真错误仍然按错误上报
+    const failing = await runOzonTool('ozon_finance', { month: '2026-10' }, approve, {
+      client: fakeClient(() => {
+        throw new OzonApiError(403, '/v1/finance/mutual-settlement', '/v1/finance/mutual-settlement: HTTP 403: forbidden');
+      }),
+    });
+    expect(failing.isError).toBe(true);
+    expect(failing.text).toContain('HTTP 403');
   });
 
   it('answers argument errors without any API call', async () => {

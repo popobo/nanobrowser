@@ -545,5 +545,19 @@
   "ozon.products.newPrice": "新价 ¥",
   "ozon.products.newOldPrice": "新划线价 ¥",
   "ozon.products.newStock": "新库存",
-  "ozon.products.none": "没有匹配的商品。"
+  "ozon.products.none": "没有匹配的商品。",
+  "ozon.sales.days": "近 {days} 天",
+  "ozon.sales.ordersTitle": "订单口径（北京时间）",
+  "ozon.sales.ordersNote": "按下单时间（换算为北京时间）分日聚合 FBS 订单；金额为店铺币种 CNY。",
+  "ozon.sales.analyticsTitle": "平台口径（莫斯科时间）",
+  "ozon.sales.analyticsNote": "平台 analytics 日报：莫斯科时间分日，收入为卢布。两个口径对不上是正常的（下单时间 vs 进入处理时间、取消单不进列表）——问“卖了多少”以这边为准。",
+  "ozon.sales.day": "日期",
+  "ozon.sales.dayMSK": "日期（莫斯科）",
+  "ozon.sales.revenue": "收入（卢布 ₽）",
+  "ozon.sales.units": "件数",
+  "ozon.sales.none": "该时段没有 analytics 数据。",
+  "ozon.sales.settlementTitle": "月度结算",
+  "ozon.sales.settlementNote": "店铺与 Ozon 的互结文件，按月一行；无交易的月份会如实显示。",
+  "ozon.sales.month": "月份",
+  "ozon.sales.settlement": "文件摘要"
 }

@@ -545,5 +545,19 @@
   "ozon.products.newPrice": "New price ¥",
   "ozon.products.newOldPrice": "New crossed-out price ¥",
   "ozon.products.newStock": "New stock",
-  "ozon.products.none": "No products match."
+  "ozon.products.none": "No products match.",
+  "ozon.sales.days": "Last {days} days",
+  "ozon.sales.ordersTitle": "Orders view (Beijing time)",
+  "ozon.sales.ordersNote": "Buckets the FBS orders by the Beijing-time day they came in; amounts in the store currency CNY.",
+  "ozon.sales.analyticsTitle": "Platform view (Moscow time)",
+  "ozon.sales.analyticsNote": "The platform analytics: Moscow-time days, revenue in RUB. The two views never line up exactly (order time vs processing time, cancelled orders) — for 'how much did we sell' this side is the answer.",
+  "ozon.sales.day": "Day",
+  "ozon.sales.dayMSK": "Day (Moscow)",
+  "ozon.sales.revenue": "Revenue (RUB)",
+  "ozon.sales.units": "Units",
+  "ozon.sales.none": "No analytics rows in this range.",
+  "ozon.sales.settlementTitle": "Monthly settlements",
+  "ozon.sales.settlementNote": "The store–Ozon mutual settlement, one row per month; a month with no transactions shows as such.",
+  "ozon.sales.month": "Month",
+  "ozon.sales.settlement": "Documents"
 }

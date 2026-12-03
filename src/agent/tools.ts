@@ -138,7 +138,9 @@ export function kindOf(tool: string, args: Record<string, unknown>): ToolKind {
   if (tool === 'tabs') return args.action === 'list' ? 'read' : 'mutate';
   // The store's tools: the reads are reads; every write is a mutation, however small.
   if (tool.startsWith('ozon_'))
-    return tool === 'ozon_overview' || tool === 'ozon_orders' || tool === 'ozon_products' ? 'read' : 'mutate';
+    return ['ozon_overview', 'ozon_orders', 'ozon_products', 'ozon_sales', 'ozon_finance'].includes(tool)
+      ? 'read'
+      : 'mutate';
   const spec = TOOL_SPECS.find(s => s.name === tool);
   if (!spec) return 'mutate';
   return isReadOnly(spec, args) ? 'read' : 'mutate';

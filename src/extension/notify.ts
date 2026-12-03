@@ -13,6 +13,7 @@ const NEEDS: Record<string, (site: string) => string> = {
   'ask-takeover': site => `Nanobrowser needs you to do a step on ${site}.`,
   'ask-input': () => 'Nanobrowser has a question for you.',
   'save-file': () => 'Nanobrowser asks before it saves a file.',
+  'ozon-write': () => 'Nanobrowser asks before it changes the Ozon store.',
   confirm: () => 'Nanobrowser has a question for you.',
 };
 

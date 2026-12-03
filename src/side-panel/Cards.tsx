@@ -245,6 +245,30 @@ function ConfirmCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unkno
   );
 }
 
+/**
+ * The Ozon store card: a change to the seller store the agent wants to send — the action in one line and the payload
+ * as it reaches the API. Nothing is sent until the user allows it; on by default even in Auto mode.
+ */
+function OzonWriteCard({ prompt, answer }: { prompt: OpenPrompt; answer: (a: unknown) => void }) {
+  const d = prompt.data;
+  return (
+    <Frame title={t('card.ozon.title')} tone="write">
+      <Line>{plain(d.summary)}</Line>
+      <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-lg bg-nb-surface p-2 font-mono text-[11px]">
+        {String(d.payload ?? '')}
+      </pre>
+      <Buttons>
+        <button type="button" className={primary} onClick={() => answer('approve')}>
+          {t('card.ozon.allow')}
+        </button>
+        <button type="button" className={secondary} onClick={() => answer('decline')}>
+          {t('card.ozon.deny')}
+        </button>
+      </Buttons>
+    </Frame>
+  );
+}
+
 /** Saving a file needs these, and Open and Show in folder on the saved file need the second. */
 const SAVE_PERMISSIONS = ['downloads', 'downloads.open'] as const;
 
@@ -309,6 +333,8 @@ export function Cards({ prompts, answer }: { prompts: OpenPrompt[]; answer: (id:
             return <InputCard key={p.id} prompt={p} answer={reply} />;
           case 'confirm':
             return <ConfirmCard key={p.id} prompt={p} answer={reply} />;
+          case 'ozon-write':
+            return <OzonWriteCard key={p.id} prompt={p} answer={reply} />;
           case 'save-file':
             return <SaveFileCard key={p.id} prompt={p} answer={reply} />;
           default:

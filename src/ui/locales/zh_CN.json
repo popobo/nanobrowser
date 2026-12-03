@@ -527,5 +527,8 @@
   "ozon.orders.saveTracking": "确认发送",
   "ozon.orders.saved": "单号已回填。",
   "ozon.orders.trackingPrompt": "跟踪单号",
-  "ozon.all": "全部状态"
+  "ozon.all": "全部状态",
+  "card.ozon.title": "要对 Ozon 店铺做这个改动吗？",
+  "card.ozon.allow": "允许",
+  "card.ozon.deny": "拒绝"
 }

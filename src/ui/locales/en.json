@@ -527,5 +527,8 @@
   "ozon.orders.saveTracking": "Confirm send",
   "ozon.orders.saved": "Tracking number saved.",
   "ozon.orders.trackingPrompt": "Tracking number",
-  "ozon.all": "All statuses"
+  "ozon.all": "All statuses",
+  "card.ozon.title": "Change the Ozon store?",
+  "card.ozon.allow": "Allow",
+  "card.ozon.deny": "Deny"
 }

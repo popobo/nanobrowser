@@ -14,6 +14,7 @@ import { applyTheme } from '@src/ui/theme';
 import { Logo } from '@src/ui/icons';
 import { OverviewTab } from './OverviewTab';
 import { OrdersTab } from './OrdersTab';
+import { ProductsTab } from './ProductsTab';
 
 type TabId = 'overview' | 'orders' | 'products' | 'sales' | 'reviews';
 
@@ -85,7 +86,8 @@ export function App() {
             <main className="min-w-0 max-w-4xl flex-1">
               {tab === 'overview' ? <OverviewTab dashboard={dashboard} /> : null}
               {tab === 'orders' ? <OrdersTab dashboard={dashboard} /> : null}
-              {tab === 'products' || tab === 'sales' || tab === 'reviews' ? (
+              {tab === 'products' ? <ProductsTab dashboard={dashboard} /> : null}
+              {tab === 'sales' || tab === 'reviews' ? (
                 <p className="px-3 text-[15px] text-nb-muted">{t('ozon.soon')}</p>
               ) : null}
             </main>

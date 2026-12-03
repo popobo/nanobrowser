@@ -3,9 +3,11 @@
 // pass-through in Auto mode when confirmations are off).
 import type { OzonClient } from '@src/ozon/client';
 import { createOzonClient, ozonErrorMessage } from '@src/ozon/client';
-import { fetchAllProducts, fetchAnalytics, fetchOrders, setTrackingNumber } from '@src/ozon/endpoints';
-import { dayKey, dayRangeBeijing, dayRangeMsk, normalizePosting, timezoneOffset } from '@src/ozon/normalize';
-import { checkOrders, checkSetTracking, OZON_TOOLS } from '@src/agent/ozon-tools';
+import { fetchAllPrices, fetchAllProducts, fetchAnalytics, fetchOrders, fetchProductInfos, setPrices, setStocks, setTrackingNumber } from '@src/ozon/endpoints';
+import type { PriceRow } from '@src/ozon/endpoints';
+import { dayKey, dayRangeBeijing, dayRangeMsk, isStockPlaceholder, normalizePosting, stockName, timezoneOffset } from '@src/ozon/normalize';
+import { checkOrders, checkProducts, checkSetPrice, checkSetStock, checkSetTracking, OZON_TOOLS } from '@src/agent/ozon-tools';
+import { checkPrice } from '@src/ozon/validate';
 import type { AgentTool } from '@src/agent/tools';
 import { DEFAULT_OZON, ozonCredentials, ozonKeysStorage, ozonStorage } from '@src/store/ozon';
 
@@ -139,6 +141,133 @@ async function setTracking(
   }
 }
 
+// Ozon allows at most 10 price changes per product per hour; the client counts its own.
+const PRICE_CHANGES_MAX = 10;
+const priceChangeTimes = new Map<string, number[]>();
+
+function priceRateLimited(offerId: string, nowMs: number): boolean {
+  const hourAgo = nowMs - 3_600_000;
+  const times = (priceChangeTimes.get(offerId) ?? []).filter(t => t > hourAgo);
+  priceChangeTimes.set(offerId, times);
+  return times.length >= PRICE_CHANGES_MAX;
+}
+
+function notePriceChange(offerId: string, nowMs: number): void {
+  const times = priceChangeTimes.get(offerId) ?? [];
+  times.push(nowMs);
+  priceChangeTimes.set(offerId, times);
+}
+
+/** The store's currency (the account setting); the API rejects a mismatched one. */
+const STORE_CURRENCY = 'CNY';
+
+async function listProducts(
+  client: OzonClient,
+  args: Record<string, unknown>,
+): Promise<{ text: string; isError: boolean }> {
+  const check = checkProducts(args);
+  if (!check.ok) return { text: `error INVALID_ARGUMENT\n${check.reason}`, isError: true };
+  const { items: prices } = await fetchAllPrices(client, { visibility: 'ALL' });
+  const filtered = prices.filter(item => {
+    const color = (item.price_indexes?.color_index ?? '').toLowerCase();
+    if (check.tone !== 'all' && color !== check.tone) return false;
+    if (check.query && !(item.offer_id ?? '').toLowerCase().includes(check.query.toLowerCase())) return false;
+    return true;
+  });
+  const picked = filtered.slice(0, check.limit);
+  if (!picked.length)
+    return { text: `ozon_products · no products match (tone ${check.tone}${check.query ? `, offer_id ~ "${check.query}"` : ''}).`, isError: false };
+  const infos = await fetchProductInfos(client, picked.map(p => p.product_id).filter((x): x is number => x !== undefined));
+  const byProductId = new Map(infos.map(info => [info.id, info]));
+  const lines = picked.map(item => {
+    const info = byProductId.get(item.product_id ?? -1);
+    const price = item.price ?? '?';
+    const old = item.old_price ? ` (old ${item.old_price})` : '';
+    const tone = item.price_indexes?.color_index ?? '?';
+    const commission = item.commissions?.sales_percent_rfbs;
+    const status = stockName(info?.status?.status_name);
+    const present = info?.stocks?.present;
+    const stock = present === undefined || present === null ? '?' : isStockPlaceholder(present) ? `${present}(占位)` : String(present);
+    const archived = info?.archived ? ' · 已归档' : '';
+    return `${item.offer_id ?? '?'} · CNY ${price}${old} · index ${tone}${commission !== undefined && commission !== null ? ` · comm ${commission}%` : ''} · ${status} · stock ${stock}${archived}`;
+  });
+  return {
+    text: `ozon_products · ${lines.length} shown (of ${filtered.length} matching), tone ${check.tone}\n${lines.join('\n')}\nstock 100(占位) = the store's placeholder count, not real inventory.`,
+    isError: false,
+  };
+}
+
+async function changePrice(
+  client: OzonClient,
+  args: Record<string, unknown>,
+  confirm: OzonConfirm,
+  nowMs?: number,
+): Promise<{ text: string; isError: boolean }> {
+  const check = checkSetPrice(args);
+  if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing sent)\n${check.reason}`, isError: true };
+  const now = nowMs ?? Date.now();
+  if (priceRateLimited(check.offerId, now))
+    return {
+      text: `error RATE_LIMITED (nothing sent)\n${check.offerId} has been repriced ${PRICE_CHANGES_MAX} times in the last hour; Ozon allows 10 per product per hour. Try later.`,
+      isError: true,
+    };
+  // The card's current price row: the discount rule is checked against the old_price the card will keep.
+  const { items } = await fetchAllPrices(client, { offerIds: [check.offerId] });
+  const current = items[0];
+  if (!current)
+    return { text: `error NOT_FOUND (nothing sent)\nNo product with offer_id ${check.offerId}.`, isError: true };
+  const currentOldPrice = current.old_price === undefined ? undefined : Number(current.old_price) || null;
+  if (check.oldPrice !== undefined) {
+    const checked = checkPrice(check.price, check.oldPrice);
+    if (!checked.ok) return { text: `error INVALID_ARGUMENT (nothing sent)\n${check.offerId}: ${checked.reason}`, isError: true };
+  } else {
+    const checked = checkPrice(check.price, undefined, currentOldPrice);
+    if (!checked.ok) return { text: `error INVALID_ARGUMENT (nothing sent)\n${check.offerId}: ${checked.reason}`, isError: true };
+  }
+  const row: PriceRow = { offer_id: check.offerId, price: check.price, currency_code: STORE_CURRENCY };
+  if (check.oldPrice !== undefined) row.old_price = check.oldPrice;
+  const answer = await confirm({
+    action: 'set_price',
+    summary: `把 ${check.offerId} 的价格从 ${current.price ?? '?'} 改为 ${check.price}${check.oldPrice !== undefined ? `（old_price ${check.oldPrice}）` : '（保留现有划线价）'}`,
+    payload: JSON.stringify({ prices: [row] }, null, 2),
+  });
+  if (answer !== 'approve')
+    return { text: `ozon_set_price · the user declined; ${check.offerId} keeps its price.`, isError: true };
+  try {
+    const result = await setPrices(client, [row]);
+    if (result.failed > 0)
+      return { text: `error OZON_REJECTED\n${check.offerId}: the API rejected the row (${result.failed} of ${result.total} failed). Check the price rules and the card's state.`, isError: true };
+    notePriceChange(check.offerId, now);
+    return { text: `ozon_set_price · ${check.offerId} repriced to ${check.price} CNY${check.oldPrice !== undefined ? ` (old_price ${check.oldPrice})` : ''}.`, isError: false };
+  } catch (error) {
+    return { text: `error OZON_API (nothing changed)\n${ozonErrorMessage(error)}`, isError: true };
+  }
+}
+
+async function changeStock(
+  client: OzonClient,
+  args: Record<string, unknown>,
+  confirm: OzonConfirm,
+): Promise<{ text: string; isError: boolean }> {
+  const check = checkSetStock(args);
+  if (!check.ok) return { text: `error INVALID_ARGUMENT (nothing sent)\n${check.reason}`, isError: true };
+  const answer = await confirm({
+    action: 'set_stock',
+    summary: `把 ${check.offerId} 的 FBS 库存设为 ${check.stock}${check.stock === 0 ? '（归零 = 停售但保留卡片）' : ''}`,
+    payload: JSON.stringify({ stocks: [{ offer_id: check.offerId, stock: check.stock }] }, null, 2),
+  });
+  if (answer !== 'approve')
+    return { text: `ozon_set_stock · the user declined; ${check.offerId} keeps its stock.`, isError: true };
+  try {
+    const result = await setStocks(client, [{ offer_id: check.offerId, stock: check.stock }]);
+    if (result.failed > 0)
+      return { text: `error OZON_REJECTED\n${check.offerId}: the API rejected the row (${result.failed} of ${result.total} failed). Stock writes only work on cards whose status is processed.`, isError: true };
+    return { text: `ozon_set_stock · ${check.offerId} stock set to ${check.stock}.`, isError: false };
+  } catch (error) {
+    return { text: `error OZON_API (nothing changed)\n${ozonErrorMessage(error)}`, isError: true };
+  }
+}
+
 /** Runs one Ozon tool call. `deps` is for the tests; production builds read chrome.storage. */
 export async function runOzonTool(
   toolName: string,
@@ -166,8 +295,14 @@ export async function runOzonTool(
       return overview(client, storeName ?? '', deps.nowMs);
     case 'ozon_orders':
       return listOrders(client, args, deps.nowMs);
+    case 'ozon_products':
+      return listProducts(client, args);
     case 'ozon_set_tracking':
       return setTracking(client, args, confirm);
+    case 'ozon_set_price':
+      return changePrice(client, args, confirm, deps.nowMs);
+    case 'ozon_set_stock':
+      return changeStock(client, args, confirm);
     default:
       return { text: `error: ${toolName} is not available.`, isError: true };
   }

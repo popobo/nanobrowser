@@ -530,5 +530,20 @@
   "ozon.all": "全部状态",
   "card.ozon.title": "要对 Ozon 店铺做这个改动吗？",
   "card.ozon.allow": "允许",
-  "card.ozon.deny": "拒绝"
+  "card.ozon.deny": "拒绝",
+  "ozon.tone.red": "高于市场（红）",
+  "ozon.tone.yellow": "接近市场（黄）",
+  "ozon.tone.green": "有竞争力（绿）",
+  "ozon.col.offer": "offer_id",
+  "ozon.col.price": "价格",
+  "ozon.col.index": "市场指数",
+  "ozon.col.commission": "佣金",
+  "ozon.col.stock": "库存",
+  "ozon.products.search": "按 offer_id 过滤…",
+  "ozon.products.reprice": "改价",
+  "ozon.products.restock": "改库存",
+  "ozon.products.newPrice": "新价 ¥",
+  "ozon.products.newOldPrice": "新划线价 ¥",
+  "ozon.products.newStock": "新库存",
+  "ozon.products.none": "没有匹配的商品。"
 }

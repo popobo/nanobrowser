@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { checkOrders, checkSetTracking, OZON_ORDERS_TOOL, OZON_OVERVIEW_TOOL, OZON_SET_TRACKING_TOOL, OZON_TOOLS } from '../ozon-tools';
+import {
+  checkOrders,
+  checkProducts,
+  checkSetPrice,
+  checkSetStock,
+  checkSetTracking,
+  OZON_ORDERS_TOOL,
+  OZON_OVERVIEW_TOOL,
+  OZON_PRODUCTS_TOOL,
+  OZON_SET_PRICE_TOOL,
+  OZON_SET_STOCK_TOOL,
+  OZON_SET_TRACKING_TOOL,
+  OZON_TOOLS,
+} from '../ozon-tools';
 import { kindOf, toolsForRun } from '../tools';
 
 describe('ozon tool checks', () => {
@@ -23,13 +36,46 @@ describe('ozon tool checks', () => {
     expect(checkSetTracking({ tracking_number: 'ZD1' }).ok).toBe(false);
   });
 
+  it('checks ozon_products args: known tone, whole limit', () => {
+    expect(checkProducts({})).toEqual({ ok: true, tone: 'all', query: '', limit: 30 });
+    expect(checkProducts({ tone: 'red', query: ' 5055 ', limit: 5 })).toEqual({ ok: true, tone: 'red', query: '5055', limit: 5 });
+    expect(checkProducts({ tone: 'blue' }).ok).toBe(false);
+    expect(checkProducts({ limit: 101 }).ok).toBe(false);
+    expect(checkProducts({ limit: 2.5 }).ok).toBe(false);
+  });
+
+  it('checks ozon_set_price and ozon_set_stock args', () => {
+    expect(checkSetPrice({ offer_id: ' 5055445084-2h3r ', price: 25 })).toEqual({ ok: true, offerId: '5055445084-2h3r', price: 25 });
+    expect(checkSetPrice({ offer_id: 'x', price: 25, old_price: 49 })).toEqual({ ok: true, offerId: 'x', price: 25, oldPrice: 49 });
+    expect(checkSetPrice({ offer_id: '', price: 1 }).ok).toBe(false);
+    expect(checkSetPrice({ offer_id: 'x', price: 0 }).ok).toBe(false);
+    expect(checkSetPrice({ offer_id: 'x', price: -3 }).ok).toBe(false);
+    expect(checkSetPrice({ offer_id: 'x', price: '25' }).ok).toBe(false);
+    expect(checkSetPrice({ offer_id: 'x', price: 25, old_price: 0 }).ok).toBe(false);
+    expect(checkSetStock({ offer_id: 'x', stock: 0 })).toEqual({ ok: true, offerId: 'x', stock: 0 });
+    expect(checkSetStock({ offer_id: 'x', stock: 12 })).toEqual({ ok: true, offerId: 'x', stock: 12 });
+    expect(checkSetStock({ offer_id: 'x', stock: 1.5 }).ok).toBe(false);
+    expect(checkSetStock({ offer_id: 'x', stock: -1 }).ok).toBe(false);
+    expect(checkSetStock({ stock: 3 }).ok).toBe(false);
+  });
+
   it('every tool is in the list, offered to a run, and typed', () => {
-    expect(OZON_TOOLS).toEqual([OZON_OVERVIEW_TOOL, OZON_ORDERS_TOOL, OZON_SET_TRACKING_TOOL]);
+    expect(OZON_TOOLS).toEqual([
+      OZON_OVERVIEW_TOOL,
+      OZON_ORDERS_TOOL,
+      OZON_SET_TRACKING_TOOL,
+      OZON_PRODUCTS_TOOL,
+      OZON_SET_PRICE_TOOL,
+      OZON_SET_STOCK_TOOL,
+    ]);
     const tools = toolsForRun({ vision: false, agentTools: OZON_TOOLS });
     for (const tool of OZON_TOOLS) expect(tools.map(t => t.name)).toContain(tool.name);
     expect(kindOf('ozon_overview', {})).toBe('read');
     expect(kindOf('ozon_orders', {})).toBe('read');
+    expect(kindOf('ozon_products', {})).toBe('read');
     expect(kindOf('ozon_set_tracking', {})).toBe('mutate');
+    expect(kindOf('ozon_set_price', {})).toBe('mutate');
+    expect(kindOf('ozon_set_stock', {})).toBe('mutate');
     // A tool the run was not given stays out, and the default kind of an unknown ozon_ name is a mutation.
     const bare = toolsForRun({ vision: false });
     expect(bare.map(t => t.name)).not.toContain('ozon_overview');

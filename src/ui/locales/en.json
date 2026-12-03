@@ -530,5 +530,20 @@
   "ozon.all": "All statuses",
   "card.ozon.title": "Change the Ozon store?",
   "card.ozon.allow": "Allow",
-  "card.ozon.deny": "Deny"
+  "card.ozon.deny": "Deny",
+  "ozon.tone.red": "Above market (RED)",
+  "ozon.tone.yellow": "Near market (YELLOW)",
+  "ozon.tone.green": "Competitive (GREEN)",
+  "ozon.col.offer": "offer_id",
+  "ozon.col.price": "Price",
+  "ozon.col.index": "Market index",
+  "ozon.col.commission": "Commission",
+  "ozon.col.stock": "Stock",
+  "ozon.products.search": "Filter by offer_id…",
+  "ozon.products.reprice": "Change price",
+  "ozon.products.restock": "Change stock",
+  "ozon.products.newPrice": "New price ¥",
+  "ozon.products.newOldPrice": "New crossed-out price ¥",
+  "ozon.products.newStock": "New stock",
+  "ozon.products.none": "No products match."
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runOzonTool } from '../ozon-agent';
-import type { OzonConfirm } from '../ozon-agent';
+import type { OzonConfirm, OzonWriteRequest } from '../ozon-agent';
 import type { OzonClient } from '@src/ozon/client';
 
 function fakeClient(handler: (methodPath: string, body: unknown) => unknown): OzonClient {
@@ -12,6 +12,11 @@ function fakeClient(handler: (methodPath: string, body: unknown) => unknown): Oz
 
 const approve: OzonConfirm = async () => 'approve';
 const decline: OzonConfirm = async () => 'decline';
+/** 记录确认卡内容的放行确认器。 */
+const confirmCapture = (seen: OzonWriteRequest[]): OzonConfirm => async request => {
+  seen.push(request);
+  return 'approve';
+};
 
 const NOW = Date.parse('2026-12-03T11:30:00Z');
 
@@ -100,7 +105,7 @@ describe('runOzonTool', () => {
       expect(path).toBe('/v2/fbs/posting/tracking-number/set');
       return { result: true };
     });
-    const seen: Array<{ action?: unknown; summary?: unknown; payload?: unknown }> = [];
+    const seen: OzonWriteRequest[] = [];
     const confirm: OzonConfirm = async request => {
       seen.push(request);
       return 'approve';
@@ -122,6 +127,131 @@ describe('runOzonTool', () => {
       decline,
       { client: fakeClient(() => ({ result: true })) },
     );
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('declined');
+  });
+
+  it('lists products with index color, status and the placeholder mark', async () => {
+    const client = fakeClient((path, body) => {
+      if (path === '/v5/product/info/prices') {
+        const filter = (body as { filter: { offer_id?: string[] } }).filter;
+        if (filter.offer_id) return { items: [{ product_id: 7, offer_id: 'o-7', price: '25', old_price: '50' }], cursor: '' };
+        return {
+          items: [
+            { product_id: 7, offer_id: 'o-7', price: '25.00', old_price: '50.00', price_indexes: { color_index: 'RED' }, commissions: { sales_percent_rfbs: 18 } },
+            { product_id: 8, offer_id: 'o-8', price: '10.00', price_indexes: { color_index: 'GREEN' } },
+          ],
+          cursor: '',
+        };
+      }
+      if (path === '/v3/product/info/list') {
+        expect((body as { product_id: number[] }).product_id).toEqual([7, 8]);
+        return { items: [{ id: 7, status: { status_name: 'Продается' }, stocks: { present: 100 } }] };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    const out = await runOzonTool('ozon_products', {}, approve, { client });
+    expect(out.isError).toBe(false);
+    expect(out.text).toContain('o-7 · CNY 25.00 (old 50.00) · index RED · comm 18%');
+    expect(out.text).toContain('stock 100(占位)');
+    expect(out.text).toContain('o-8 · CNY 10.00'); // 两条都在 limit 内
+    expect(out.text).toContain('placeholder');
+  });
+
+  it('filters products by tone', async () => {
+    const client = fakeClient(path => {
+      if (path === '/v5/product/info/prices')
+        return {
+          items: [
+            { product_id: 7, offer_id: 'o-7', price: '25', price_indexes: { color_index: 'RED' } },
+            { product_id: 8, offer_id: 'o-8', price: '10', price_indexes: { color_index: 'GREEN' } },
+          ],
+          cursor: '',
+        };
+      if (path === '/v3/product/info/list') return { items: [] };
+      throw new Error(`unexpected ${path}`);
+    });
+    const out = await runOzonTool('ozon_products', { tone: 'red' }, approve, { client });
+    expect(out.isError).toBe(false);
+    expect(out.text).toContain('o-7');
+    expect(out.text).not.toContain('o-8');
+  });
+
+  it('checks the discount rule against the card current old_price before confirming', async () => {
+    const seen: OzonWriteRequest[] = [];
+    const client = fakeClient(path => {
+      expect(path).toBe('/v5/product/info/prices');
+      return { items: [{ product_id: 7, offer_id: 'o-7', price: '300', old_price: '310' }], cursor: '' };
+    });
+    const out = await runOzonTool('ozon_set_price', { offer_id: 'o-7', price: 300 }, confirmCapture(seen), { client });
+    expect(out.isError).toBe(true);
+    expect(out.text).toContain('INVALID_ARGUMENT');
+    expect(out.text).toContain('old_price');
+    expect(seen).toHaveLength(0); // 校验失败：确认卡都没弹
+  });
+
+  it('prices with a compliant old_price pass the check and send after approval', async () => {
+    const bodies: Array<{ prices?: Array<Record<string, unknown>> }> = [];
+    const client = fakeClient((path, body) => {
+      if (path === '/v5/product/info/prices') return { items: [{ product_id: 7, offer_id: 'o-7', price: '300', old_price: '310' }], cursor: '' };
+      if (path === '/v1/product/import/prices') {
+        bodies.push(body as { prices?: Array<Record<string, unknown>> });
+        return { result: [{}] };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    const out = await runOzonTool('ozon_set_price', { offer_id: 'o-7', price: 250, old_price: 300 }, confirmCapture([]), { client });
+    expect(out.isError).toBe(false);
+    expect(out.text).toContain('repriced to 250');
+    expect(bodies[0].prices?.[0]).toMatchObject({ offer_id: 'o-7', price: 250, old_price: 300, currency_code: 'CNY' });
+  });
+
+  it('limits a product to 10 price changes per hour', async () => {
+    const client = fakeClient(path => {
+      if (path === '/v5/product/info/prices') return { items: [{ product_id: 7, offer_id: 'rate-1', price: '100' }], cursor: '' };
+      if (path === '/v1/product/import/prices') return { result: [{}] };
+      throw new Error(`unexpected ${path}`);
+    });
+    // 同一 offer 连改 10 次成功（每次 nowMs 递增 60 秒），第 11 次被客户端限频拦下
+    for (let i = 0; i < 10; i++) {
+      const out = await runOzonTool('ozon_set_price', { offer_id: 'rate-1', price: 100 + i, old_price: 150 + i }, approve, {
+        client,
+        nowMs: NOW + i * 60_000,
+      });
+      if (out.isError) throw new Error(`第 ${i + 1} 次不应失败: ${out.text}`);
+    }
+    const blocked = await runOzonTool('ozon_set_price', { offer_id: 'rate-1', price: 130, old_price: 200 }, approve, {
+      client,
+      nowMs: NOW + 10 * 60_000,
+    });
+    expect(blocked.isError).toBe(true);
+    expect(blocked.text).toContain('RATE_LIMITED');
+    // 另一个 offer 不受影响
+    const other = await runOzonTool('ozon_set_price', { offer_id: 'rate-2', price: 100, old_price: 150 }, approve, {
+      client: fakeClient(path => {
+        if (path === '/v5/product/info/prices') return { items: [{ product_id: 9, offer_id: 'rate-2', price: '100' }], cursor: '' };
+        if (path === '/v1/product/import/prices') return { result: [{}] };
+        throw new Error(`unexpected ${path}`);
+      }),
+      nowMs: NOW,
+    });
+    expect(other.isError).toBe(false);
+  });
+
+  it('sets stock after approval and reports a rejected write', async () => {
+    const bodies: Array<{ stocks?: Array<Record<string, unknown>> }> = [];
+    const client = fakeClient((path, body) => {
+      if (path === '/v1/product/import/stocks') {
+        bodies.push(body as { stocks?: Array<Record<string, unknown>> });
+        return { result: [{ errors: ['not processed'] }] };
+      }
+      throw new Error(`unexpected ${path}`);
+    });
+    const out = await runOzonTool('ozon_set_stock', { offer_id: 'o-7', stock: 3 }, confirmCapture([]), { client });
+    expect(out.isError).toBe(true);
+    expect(out.text).toContain('OZON_REJECTED');
+    expect(bodies[0].stocks?.[0]).toMatchObject({ offer_id: 'o-7', stock: 3 });
+    const refused = await runOzonTool('ozon_set_stock', { offer_id: 'o-7', stock: 3 }, decline, { client });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain('declined');
   });

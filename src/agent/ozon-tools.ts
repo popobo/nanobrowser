@@ -65,9 +65,6 @@ export const OZON_SET_TRACKING_TOOL: AgentTool = {
   },
 };
 
-/** Every Ozon tool the worker can run, offered only when a store is configured. */
-export const OZON_TOOLS: AgentTool[] = [OZON_OVERVIEW_TOOL, OZON_ORDERS_TOOL, OZON_SET_TRACKING_TOOL];
-
 export type OzonOrdersCheck = { ok: true; status: string; days: number } | { ok: false; reason: string };
 
 /** Checks `ozon_orders` args: a known status and a sane window. */
@@ -94,3 +91,122 @@ export function checkSetTracking(args: Record<string, unknown>): OzonTrackingChe
     return { ok: false, reason: 'tracking_number must be the carrier number without spaces.' };
   return { ok: true, postingNumber: posting, trackingNumber: tracking };
 }
+
+export const OZON_PRODUCTS_TOOL: AgentTool = {
+  name: 'ozon_products',
+  source: 'agent',
+  group: 'working',
+  description:
+    "List the store's products with their prices and health: price and old_price in the store currency (CNY), the " +
+    "market price index (RED above the market — Ozon shows yours as expensive; GREEN competitive), the rFBS " +
+    "commission percent, the card status (on sale / ready but no stock / not on sale) and the stock count — a " +
+    'count of exactly 100 is the store\'s placeholder, not real inventory. Filter by index color or offer_id ' +
+    'substring. At most 100 rows.',
+  parameters: {
+    type: 'object',
+    properties: {
+      tone: {
+        type: 'string',
+        enum: ['all', 'red', 'yellow', 'green'],
+        description: 'Keep only one price-index color. Default "all".',
+      },
+      query: { type: 'string', description: 'A substring the offer_id must contain. Optional.' },
+      limit: { type: 'number', description: 'How many rows, 1–100. Default 30.' },
+    },
+    additionalProperties: false,
+  },
+};
+
+export const OZON_SET_PRICE_TOOL: AgentTool = {
+  name: 'ozon_set_price',
+  source: 'agent',
+  group: 'acting',
+  description:
+    'Change one product\'s price on Ozon. The user confirms first (always in Ask mode; in Auto mode unless the store ' +
+    'is set to skip confirmations). Rules you must respect: old_price must clear the discount floor (price <400: at ' +
+    'least 20 below it; 400–10000: at least 5% below; above 10000: at least 500 below) — pass old_price yourself or ' +
+    'the card\'s current one is checked against your price and can reject it. A product can change price at most 10 ' +
+    'times an hour; earlier changes count. One product per call.',
+  parameters: {
+    type: 'object',
+    properties: {
+      offer_id: { type: 'string', description: 'The product\'s offer_id, e.g. 5055445084-2h3r' },
+      price: { type: 'number', description: 'The new price, in the store currency (CNY), a positive number' },
+      old_price: { type: 'number', description: 'The new old_price (the crossed-out price). Recommended: set it so the discount clears the floor.' },
+    },
+    required: ['offer_id', 'price'],
+    additionalProperties: false,
+  },
+};
+
+export const OZON_SET_STOCK_TOOL: AgentTool = {
+  name: 'ozon_set_stock',
+  source: 'agent',
+  group: 'acting',
+  description:
+    "Set one product's FBS stock count on Ozon (a whole number ≥ 0; only works on cards whose status is processed). " +
+    'The user confirms first (always in Ask mode; in Auto mode unless the store is set to skip confirmations). One ' +
+    'product per call. Stock 0 means the card stops selling but stays listed.',
+  parameters: {
+    type: 'object',
+    properties: {
+      offer_id: { type: 'string', description: 'The product\'s offer_id' },
+      stock: { type: 'number', description: 'The new stock count, a whole number ≥ 0' },
+    },
+    required: ['offer_id', 'stock'],
+    additionalProperties: false,
+  },
+};
+
+export type OzonProductsCheck = { ok: true; tone: string; query: string; limit: number } | { ok: false; reason: string };
+
+/** Checks `ozon_products` args: a known tone, a sane limit. */
+export function checkProducts(args: Record<string, unknown>): OzonProductsCheck {
+  const raw = args.tone;
+  if (raw !== undefined && (typeof raw !== 'string' || !['all', 'red', 'yellow', 'green'].includes(raw)))
+    return { ok: false, reason: 'tone must be one of all, red, yellow, green.' };
+  const query = typeof args.query === 'string' ? args.query.trim() : '';
+  const limit = args.limit === undefined ? 30 : args.limit;
+  if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100)
+    return { ok: false, reason: 'limit must be a whole number from 1 to 100.' };
+  return { ok: true, tone: typeof raw === 'string' ? raw : 'all', query, limit };
+}
+
+export type OzonPriceCheck =
+  | { ok: true; offerId: string; price: number; oldPrice?: number }
+  | { ok: false; reason: string };
+
+/** Checks `ozon_set_price` args: a non-empty offer_id and a positive price; old_price positivity here. */
+export function checkSetPrice(args: Record<string, unknown>): OzonPriceCheck {
+  const offerId = typeof args.offer_id === 'string' ? args.offer_id.trim() : '';
+  if (!offerId) return { ok: false, reason: 'offer_id must be the product\'s offer_id, e.g. 5055445084-2h3r.' };
+  const price = args.price;
+  if (typeof price !== 'number' || !Number.isFinite(price) || price <= 0)
+    return { ok: false, reason: `price must be a positive number, got ${JSON.stringify(price ?? null)}.` };
+  const oldPrice = args.old_price;
+  if (oldPrice !== undefined && (typeof oldPrice !== 'number' || !Number.isFinite(oldPrice) || oldPrice <= 0))
+    return { ok: false, reason: `old_price must be a positive number, got ${JSON.stringify(oldPrice ?? null)}.` };
+  return { ok: true, offerId, price, ...(oldPrice !== undefined ? { oldPrice } : {}) };
+}
+
+export type OzonStockCheck = { ok: true; offerId: string; stock: number } | { ok: false; reason: string };
+
+/** Checks `ozon_set_stock` args: a non-empty offer_id and a whole count ≥ 0. */
+export function checkSetStock(args: Record<string, unknown>): OzonStockCheck {
+  const offerId = typeof args.offer_id === 'string' ? args.offer_id.trim() : '';
+  if (!offerId) return { ok: false, reason: 'offer_id must be the product\'s offer_id.' };
+  const stock = args.stock;
+  if (typeof stock !== 'number' || !Number.isInteger(stock) || stock < 0)
+    return { ok: false, reason: `stock must be a whole number ≥ 0, got ${JSON.stringify(stock ?? null)}.` };
+  return { ok: true, offerId, stock };
+}
+
+/** Every Ozon tool the worker can run, offered only when a store is configured. */
+export const OZON_TOOLS: AgentTool[] = [
+  OZON_OVERVIEW_TOOL,
+  OZON_ORDERS_TOOL,
+  OZON_SET_TRACKING_TOOL,
+  OZON_PRODUCTS_TOOL,
+  OZON_SET_PRICE_TOOL,
+  OZON_SET_STOCK_TOOL,
+];
